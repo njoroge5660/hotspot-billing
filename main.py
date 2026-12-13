@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
-
+from fastapi.responses import FileResponse
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -54,7 +54,9 @@ def root():
         "docs_url": "/docs",
         "app_url": "/app/",
     }
-
+@app.get("/portal", include_in_schema=False)
+def serve_portal():
+    return FileResponse("static/portal.html")
 
 @app.get("/health")
 def health_check():

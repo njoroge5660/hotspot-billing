@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi Hotspot Login</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 20px;
+    }
+    .portal-card {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; color: #38bdf8; }
+    .sub { margin: 0 0 18px; color: #94a3b8; font-size: 0.9rem; line-height: 1.4; }
+    label { display: block; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 5px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+    }
+    button {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary {
+      background: #334155;
+      margin-top: 8px;
+    }
+    button.secondary:hover { background: #475569; }
+    .status-box {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      display: none;
+    }
+    .ok { border-color: #16a34a; color: #86efac; }
+    .err { border-color: #dc2626; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="portal-card">
+    <h1>Wi-Fi Hotspot Access</h1>
+    <p class="sub">Enter your voucher code to activate your session or check remaining time.</p>
+
+    <form id="portalForm">
+      <label for="codeInput">Voucher Code</label>
+      <input
+        type="text"
+        id="codeInput"
+        placeholder="e.g. WF-9D53BD"
+        autocomplete="off"
+        required
+      />
+
+      <label for="macInput">Device MAC Address (optional)</label>
+      <input
+        type="text"
+        id="macInput"
+        placeholder="e.g. AA:BB:CC:DD:EE:FF"
+      />
+
+      <button type="submit">Connect to Internet</button>
+      <button type="button" class="secondary" id="checkBtn">Check Voucher Status</button>
+    </form>
+
+    <div class="status-box" id="statusBox"></div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8001";
+    const codeInput = document.getElementById("codeInput");
+    const macInput = document.getElementById("macInput");
+    const statusBox = document.getElementById("statusBox");
+
+    // Pre-fill MAC address if passed as ?mac=... in the URL
+    const params = new URLSearchParams(window.location.search);
+    const macFromUrl = params.get("mac");
+    if (macFromUrl) {
+      macInput.value = macFromUrl;
+    }
+
+    function showStatus(message, isError = false) {
+      statusBox.style.display = "block";
+      statusBox.className = `status-box ${isError ? "err" : "ok"}`;
+      statusBox.innerHTML = message;
+    }
+
+    document.getElementById("portalForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = codeInput.value.trim();
+      const device_mac = macInput.value.trim() || null;
+
+      try {
+        const res = await fetch(`${API_BASE}/vouchers/redeem`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, device_mac })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showStatus(data.detail || "Could not activate voucher.", true);
+          return;
+        }
+
+        showStatus(
+          `<strong>Connected!</strong><br>` +
+          `Voucher: <strong>${data.code}</strong><br>` +
+          `Status: ${data.status}<br>` +
+          `Expires At (UTC): ${data.expires_at || "N/A"}`
+        );
+      } catch {
+        showStatus("Unable to reach the hotspot server. Please try again.", true);
+      }
+    });
+
+    document.getElementById("checkBtn").addEventListener("click", async () => {
+      const code = codeInput.value.trim();
+      if (!code) {
+        showStatus("Enter a voucher code first to check its status.", true);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/vouchers/${encodeURIComponent(code)}/status`);
+        const data = await res.json();
+
+        if (!res.ok) {
+          showStatus(data.detail || "Voucher not found.", true);
+          return;
+        }
+
+        showStatus(
+          `<strong>Voucher Status</strong><br>` +
+          `Code: <strong>${data.code}</strong><br>` +
+          `Status: ${data.status}<br>` +
+          `Device MAC: ${data.device_mac || "Not bound"}<br>` +
+          `Expires At (UTC): ${data.expires_at || "Not activated yet"}`
+        );
+      } catch {
+        showStatus("Unable to reach the hotspot server. Please try again.", true);
+      }
+    });
+  </script>
+</body>
+</html>
