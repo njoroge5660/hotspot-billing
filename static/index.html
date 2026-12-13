@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hotspot Voucher & Session Manager</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 24px; }
+    .container { max-width: 1050px; margin: 0 auto; display: grid; gap: 20px; }
+    h1 { margin: 0; font-size: 1.6rem; color: #38bdf8; }
+    .subtitle { margin: 4px 0 0; color: #94a3b8; font-size: 0.9rem; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+    .stat-label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 6px; color: #f8fafc; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; color: #f8fafc; }
+    label { display: block; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 4px; }
+    input, select { width: 100%; padding: 9px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; margin-bottom: 12px; }
+    button { background: #0284c7; color: white; border: none; padding: 9px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.small { padding: 5px 9px; font-size: 0.78rem; }
+    button.danger { background: #b91c1c; padding: 6px 10px; font-size: 0.8rem; }
+    button.danger:hover { background: #991b1b; }
+    .pkg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .pkg-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .pkg-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pkg-title { font-weight: 700; color: #f8fafc; font-size: 1rem; }
+    .pkg-price { color: #38bdf8; font-weight: 700; font-size: 1.15rem; }
+    .pkg-meta { color: #94a3b8; font-size: 0.85rem; }
+    .pkg-status { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+    .pkg-on { background: #14532d; color: #86efac; }
+    .pkg-off { background: #334155; color: #cbd5e1; }
+    .pkg-actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; font-size: 0.8rem; text-transform: uppercase; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .unused { background: #1e3a8a; color: #93c5fd; }
+    .active { background: #14532d; color: #86efac; }
+    .expired { background: #7f1d1d; color: #fca5a5; }
+    .msg { margin-top: 8px; font-size: 0.85rem; color: #38bdf8; white-space: pre-wrap; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .filter-bar input { flex: 1; min-width: 200px; margin-bottom: 0; }
+    .filter-bar select { width: auto; min-width: 150px; margin-bottom: 0; }
+    .code-cell { display: flex; align-items: center; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Hotspot Voucher & Session Manager</h1>
+      <p class="subtitle">Connected to FastAPI backend at <code>http://127.0.0.1:8001</code></p>
+    </header>
+
+    <section class="stats">
+      <div class="card">
+        <div class="stat-label">Active Sessions</div>
+        <div class="stat-value" id="activeCount">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Redeemed Vouchers</div>
+        <div class="stat-value" id="redeemedCount">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Total Revenue</div>
+        <div class="stat-value" id="totalRevenue">0</div>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <h2>Create Package</h2>
+        <form id="packageForm">
+          <label for="pkgName">Package Name</label>
+          <input type="text" id="pkgName" placeholder="e.g. 1h Quick Boost" required />
+
+          <label for="pkgPrice">Price</label>
+          <input type="number" id="pkgPrice" min="1" step="any" placeholder="e.g. 20" required />
+
+          <label for="pkgDuration">Duration (Hours)</label>
+          <input type="number" id="pkgDuration" min="1" value="1" required />
+
+          <label for="pkgSpeed">Speed (Mbps, optional)</label>
+          <input type="number" id="pkgSpeed" min="1" step="any" placeholder="e.g. 10" />
+
+          <button type="submit">Save Package</button>
+          <div class="msg" id="packageResult"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Generate Vouchers</h2>
+        <form id="generateForm">
+          <label for="packageSelect">Package</label>
+          <select id="packageSelect" required></select>
+
+          <label for="voucherCount">Count</label>
+          <input type="number" id="voucherCount" min="1" max="100" value="3" required />
+
+          <button type="submit">Generate Vouchers</button>
+          <div class="msg" id="generateResult"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Redeem Voucher</h2>
+        <form id="redeemForm">
+          <label for="redeemCode">Voucher Code</label>
+          <input type="text" id="redeemCode" placeholder="e.g. WF-9D53BD" required />
+
+          <label for="deviceMac">Device MAC Address (optional)</label>
+          <input type="text" id="deviceMac" placeholder="e.g. AA:BB:CC:DD:EE:FF" />
+
+          <button type="submit">Activate Session</button>
+          <div class="msg" id="redeemResult"></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <h2 style="margin:0;">Packages</h2>
+        <span class="subtitle" id="packageCount">0 plans</span>
+      </div>
+      <div class="pkg-grid" id="packagesCards"></div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <h2 style="margin:0;">Active Sessions</h2>
+        <button class="secondary" onclick="refreshAll()">Refresh</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Package ID</th>
+            <th>Device MAC</th>
+            <th>Expires At (UTC)</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="activeSessionsBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <h2 style="margin:0;">All Vouchers</h2>
+        <span class="subtitle" id="voucherCountLabel">0 vouchers</span>
+      </div>
+      <div class="filter-bar">
+        <input
+          type="text"
+          id="voucherSearch"
+          placeholder="Search by code or device MAC..."
+          oninput="renderVouchers()"
+        />
+        <select id="voucherStatusFilter" onchange="renderVouchers()">
+          <option value="all">All Statuses</option>
+          <option value="unused">Unused</option>
+          <option value="active">Active</option>
+          <option value="expired">Expired</option>
+        </select>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Package ID</th>
+            <th>Status</th>
+            <th>Device MAC</th>
+          </tr>
+        </thead>
+        <tbody id="allVouchersBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8001";
+    let allVouchersCache = [];
+
+    async function copyText(text, btnEl) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+      }
+      if (btnEl) {
+        const prev = btnEl.textContent;
+        btnEl.textContent = "Copied!";
+        setTimeout(() => { btnEl.textContent = prev; }, 1200);
+      }
+    }
+
+    function selectPackageForVouchers(packageId) {
+      document.getElementById("packageSelect").value = String(packageId);
+      document.getElementById("voucherCount").focus();
+    }
+
+    async function togglePackageActive(packageId) {
+      const res = await fetch(`${API_BASE}/packages/${packageId}/toggle`, {
+        method: "PATCH"
+      });
+      if (res.ok) {
+        await loadPackages();
+      }
+    }
+
+    async function loadPackages() {
+      const res = await fetch(`${API_BASE}/packages`);
+      const packages = await res.json();
+
+      const select = document.getElementById("packageSelect");
+      select.innerHTML = packages
+        .map(p => `<option value="${p.id}">${p.name} — ${p.price} (${p.duration_hours}h)${p.is_active ? "" : " [Inactive]"}</option>`)
+        .join("");
+
+      document.getElementById("packageCount").textContent = `${packages.length} plan${packages.length === 1 ? "" : "s"}`;
+
+      const cardsEl = document.getElementById("packagesCards");
+      cardsEl.innerHTML = packages.length
+        ? packages.map(p => `
+            <div class="pkg-card">
+              <div class="pkg-header">
+                <div class="pkg-title">${p.name} <span class="pkg-meta">(#${p.id})</span></div>
+                <span class="pkg-status ${p.is_active ? "pkg-on" : "pkg-off"}">${p.is_active ? "Active" : "Inactive"}</span>
+              </div>
+              <div class="pkg-price">${p.price}</div>
+              <div class="pkg-meta">Duration: ${p.duration_hours}h${p.speed_mbps ? ` · ${p.speed_mbps} Mbps` : ""}</div>
+              <div class="pkg-actions">
+                <button class="secondary" onclick="selectPackageForVouchers(${p.id})">Use Package</button>
+                <button class="secondary" onclick="togglePackageActive(${p.id})">${p.is_active ? "Disable" : "Enable"}</button>
+              </div>
+            </div>
+          `).join("")
+        : `<div class="pkg-meta">No packages created yet.</div>`;
+    }
+
+    async function loadSummary() {
+      const [activeRes, revRes] = await Promise.all([
+        fetch(`${API_BASE}/sessions/active`),
+        fetch(`${API_BASE}/reports/revenue`)
+      ]);
+      const active = await activeRes.json();
+      const rev = await revRes.json();
+
+      document.getElementById("activeCount").textContent = active.length;
+      document.getElementById("redeemedCount").textContent = rev.total_redeemed_vouchers ?? 0;
+      document.getElementById("totalRevenue").textContent = rev.total_revenue ?? 0;
+
+      const activeBody = document.getElementById("activeSessionsBody");
+      activeBody.innerHTML = active.length
+        ? active.map(v => `
+            <tr>
+              <td>
+                <div class="code-cell">
+                  <strong>${v.code}</strong>
+                  <button class="secondary small" onclick="copyText('${v.code}', this)">Copy</button>
+                </div>
+              </td>
+              <td>#${v.package_id}</td>
+              <td>${v.device_mac || "-"}</td>
+              <td>${v.expires_at || "-"}</td>
+              <td><button class="danger" onclick="disconnectSession('${v.code}')">Disconnect</button></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5">No active sessions right now.</td></tr>`;
+    }
+
+    function renderVouchers() {
+      const query = document.getElementById("voucherSearch").value.trim().toLowerCase();
+      const statusFilter = document.getElementById("voucherStatusFilter").value;
+
+      const filtered = allVouchersCache.filter(v => {
+        const matchesStatus = statusFilter === "all" || v.status === statusFilter;
+        const codeMatch = v.code.toLowerCase().includes(query);
+        const macMatch = (v.device_mac || "").toLowerCase().includes(query);
+        const matchesQuery = !query || codeMatch || macMatch;
+        return matchesStatus && matchesQuery;
+      });
+
+      document.getElementById("voucherCountLabel").textContent =
+        `${filtered.length} of ${allVouchersCache.length} voucher${allVouchersCache.length === 1 ? "" : "s"}`;
+
+      const body = document.getElementById("allVouchersBody");
+      body.innerHTML = filtered.length
+        ? filtered.map(v => `
+            <tr>
+              <td>
+                <div class="code-cell">
+                  <strong>${v.code}</strong>
+                  <button class="secondary small" onclick="copyText('${v.code}', this)">Copy</button>
+                </div>
+              </td>
+              <td>#${v.package_id}</td>
+              <td><span class="badge ${v.status}">${v.status}</span></td>
+              <td>${v.device_mac || "-"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4">No matching vouchers found.</td></tr>`;
+    }
+
+    async function loadVouchers() {
+      const res = await fetch(`${API_BASE}/vouchers`);
+      allVouchersCache = await res.json();
+      renderVouchers();
+    }
+
+    async function disconnectSession(code) {
+      const res = await fetch(`${API_BASE}/vouchers/${encodeURIComponent(code)}/disconnect`, {
+        method: "POST"
+      });
+      if (res.ok) {
+        await refreshAll();
+      }
+    }
+
+    document.getElementById("packageForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("pkgName").value.trim();
+      const price = Number(document.getElementById("pkgPrice").value);
+      const duration_hours = Number(document.getElementById("pkgDuration").value);
+      const speedVal = document.getElementById("pkgSpeed").value;
+      const speed_mbps = speedVal ? Number(speedVal) : null;
+      const out = document.getElementById("packageResult");
+
+      const res = await fetch(`${API_BASE}/packages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, price, duration_hours, speed_mbps, is_active: true })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        out.textContent = data.detail || "Failed to create package.";
+        return;
+      }
+      out.textContent = `Created package: ${data.name} (#${data.id})`;
+      document.getElementById("packageForm").reset();
+      document.getElementById("pkgDuration").value = "1";
+      await refreshAll();
+    });
+
+    document.getElementById("generateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const packageId = Number(document.getElementById("packageSelect").value);
+      const count = Number(document.getElementById("voucherCount").value);
+      const out = document.getElementById("generateResult");
+
+      const res = await fetch(`${API_BASE}/vouchers/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ package_id: packageId, count })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        out.textContent = data.detail || "Failed to generate vouchers.";
+        return;
+      }
+      out.textContent = "Generated: " + data.map(v => v.code).join(", ");
+      await refreshAll();
+    });
+
+    document.getElementById("redeemForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = document.getElementById("redeemCode").value.trim();
+      const deviceMac = document.getElementById("deviceMac").value.trim() || null;
+      const out = document.getElementById("redeemResult");
+
+      const res = await fetch(`${API_BASE}/vouchers/redeem`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, device_mac: deviceMac })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        out.textContent = data.detail || "Failed to redeem voucher.";
+        return;
+      }
+      out.textContent = `Activated ${data.code} until ${data.expires_at}`;
+      document.getElementById("redeemCode").value = "";
+      await refreshAll();
+    });
+
+    async function refreshAll() {
+      await Promise.all([loadPackages(), loadSummary(), loadVouchers()]);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>
